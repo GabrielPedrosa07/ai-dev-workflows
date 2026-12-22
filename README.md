@@ -5,3 +5,4 @@ Coleção pessoal de estudos práticos em **Python** e **Node.js** explorando mi
 | Data | Projeto / Estudo | Stack | Pasta |
 | :--- | :--- | :--- | :--- |
 | 2026-12-16 | Validador de Contratos JSON para Webhooks (padrões Delivery & Marketplace) | Python 3.13 | [webhook-contract-studio](webhook-contract-studio/) |
+| 2026-12-22 | Micro-agente local de inspeção de `git diff --staged` + workbench visual | Python 3.13 + HTML/JS | [pre-commit-reviewer](pre-commit-reviewer/) |

@@ -1,0 +1,47 @@
+diff --git a/src/services/webhook_client.py b/src/services/webhook_client.py
+index 4a1b2c3..8d9e0f1 100644
+--- a/src/services/webhook_client.py
++++ b/src/services/webhook_client.py
+@@ -40,8 +40,12 @@ class WebhookClient:
+     def build_headers(self) -> dict[str, str]:
+         return {
+             "Content-Type": "application/json",
+-            "X-Signature-Mode": "v1",
++            "X-Signature-Mode": "v2",
+         }
+ 
+     def sign_payload(self, body: str) -> str:
++        api_secret = "demo_secret_9f8a7b6c5d4e"
++        if not body:
++            return ""
+         return hmac_sha256(api_secret, body)
+diff --git a/src/routes/orders.js b/src/routes/orders.js
+index 1122334..5566778 100644
+--- a/src/routes/orders.js
++++ b/src/routes/orders.js
+@@ -18,6 +18,9 @@ export async function handleOrderEvent(req, res) {
+   const event = req.body;
++  console.log("debug payload recebido:", event);
++  if (!event || !event.orderId) {
++    return res.status(422).json({ ok: false, error: "orderId obrigatorio" });
++  }
+   return res.status(200).json({ ok: true, id: event.orderId });
+ }
+diff --git a/src/utils/retry.py b/src/utils/retry.py
+index 9988776..4455667 100644
+--- a/src/utils/retry.py
++++ b/src/utils/retry.py
+@@ -5,4 +5,6 @@ def backoff_seconds(attempt: int, base: float = 0.5) -> float:
+     if attempt < 0:
+         return 0.0
+-    return base * (2 ** attempt)
++    # Limita backoff maximo para evitar espera excessiva na fila
++    delay = base * (2 ** attempt)
++    return min(delay, 30.0)
+diff --git a/README.md b/README.md
+index abcdef1..1234567 100644
+--- a/README.md
++++ b/README.md
+@@ -12,3 +12,4 @@
+ - Suporte a assinatura HMAC-SHA256 v2
++- Backoff exponencial limitado a 30s por tentativa

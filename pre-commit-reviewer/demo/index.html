@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pre-commit-reviewer — Local Git Diff Workbench</title>
+  <style>
+    :root {
+      --bg-root: #0b0f17;
+      --bg-panel: #111723;
+      --bg-elevated: #161e2e;
+      --bg-hover: #1c263b;
+      --border: #232d42;
+      --border-strong: #2f3c57;
+      --text-main: #e6edf7;
+      --text-muted: #8b98b0;
+      --text-dim: #647189;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.13);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: var(--bg-root);
+      color: var(--text-main);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.45;
+      overflow: hidden;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      background: var(--bg-root);
+    }
+
+    /* Top Header */
+    .topbar {
+      height: 46px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 11px;
+      color: #fff;
+      letter-spacing: -0.5px;
+    }
+
+    .brand-title {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .branch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: #93c5fd;
+    }
+
+    .scenario-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-root);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .scenario-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .scenario-btn:hover {
+      color: var(--text-main);
+      background: var(--bg-elevated);
+    }
+
+    .scenario-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      box-shadow: inset 0 0 0 1px var(--border-strong);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .status-badge.blocked {
+      background: var(--red-soft);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    .status-badge.warn {
+      background: var(--amber-soft);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .status-badge.pass {
+      background: var(--green-soft);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .run-btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .run-btn:hover {
+      background: #2563eb;
+    }
+
+    /* Main 3-Pane Workspace */
+    .workspace {
+      display: grid;
+      grid-template-columns: 248px 1fr 358px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Left Sidebar: Staged Files */
+    .sidebar {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .pane-header {
+      height: 36px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .file-list {
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .file-item {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 8px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.12s ease;
+    }
+
+    .file-item:hover {
+      background: var(--bg-elevated);
+    }
+
+    .file-item.active {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+
+    .file-row-top {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .risk-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .risk-critical { background: var(--red); box-shadow: 0 0 6px rgba(239, 68, 68, 0.6); }
+    .risk-warning { background: var(--amber); }
+    .risk-clean { background: var(--green); }
+    .risk-info { background: var(--accent); }
+
+    .file-name {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-row-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-left: 15px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+    }
+
+    .stat-plus { color: #4ade80; }
+    .stat-minus { color: #f87171; margin-left: 4px; }
+
+    .rules-box {
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      background: rgba(11, 15, 23, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .rules-title {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .rule-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .rule-pill {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: #93c5fd;
+    }
+
+    /* Center Pane: Unified Diff Viewer */
+    .diff-pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--bg-root);
+      border-right: 1px solid var(--border);
+    }
+
+    .diff-toolbar {
+      height: 36px;
+      padding: 0 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      flex-shrink: 0;
+    }
+
+    .diff-filepath {
+      color: var(--text-main);
+      font-weight: 500;
+    }
+
+    .diff-counts {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .diff-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 0 16px 0;
+    }
+
+    .diff-block {
+      margin: 0 12px 12px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg-panel);
+    }
+
+    .diff-block-head {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #93c5fd;
+    }
+
+    .hunk-tag {
+      color: var(--text-dim);
+    }
+
+    .diff-line {
+      display: grid;
+      grid-template-columns: 38px 22px 1fr;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      padding: 0 10px;
+    }
+
+    .diff-line.ctx {
+      color: var(--text-muted);
+    }
+
+    .diff-line.add {
+      background: rgba(34, 197, 94, 0.08);
+      color: #dcfce7;
+    }
+
+    .diff-line.add.has-critical {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fee2e2;
+    }
+
+    .diff-line.add.has-warning {
+      background: rgba(245, 158, 11, 0.12);
+      color: #fef3c7;
+    }
+
+    .diff-line.del {
+      background: rgba(239, 68, 68, 0.08);
+      color: #fca5a5;
+    }
+
+    .ln {
+      color: var(--text-dim);
+      user-select: none;
+      text-align: right;
+      padding-right: 10px;
+    }
+
+    .sigil {
+      user-select: none;
+      text-align: center;
+      font-weight: 700;
+    }
+
+    .add .sigil { color: #4ade80; }
+    .add.has-critical .sigil { color: #f87171; }
+    .add.has-warning .sigil { color: #fbbf24; }
+    .del .sigil { color: #f87171; }
+
+    .code-text {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .inline-diagnostic {
+      margin: 4px 12px 8px 54px;
+      padding: 8px 11px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .inline-diagnostic.critical {
+      background: rgba(239, 68, 68, 0.11);
+      border-left: 3px solid var(--red);
+    }
+
+    .inline-diagnostic.warning {
+      background: rgba(245, 158, 11, 0.11);
+      border-left: 3px solid var(--amber);
+    }
+
+    .diag-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    .diag-sev {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      letter-spacing: 0.04em;
+    }
+
+    .critical .diag-sev {
+      background: rgba(239, 68, 68, 0.25);
+      color: #fca5a5;
+    }
+
+    .warning .diag-sev {
+      background: rgba(245, 158, 11, 0.25);
+      color: #fcd34d;
+    }
+
+    .diag-msg {
+      color: var(--text-main);
+    }
+
+    .diag-hint {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    /* Right Panel: Summary, Checklist & CLI JSON */
+    .right-pane {
+      background: var(--bg-panel);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .right-content {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .score-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .score-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .score-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .score-num {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .score-num.blocked { color: #f87171; }
+    .score-num.warn { color: #fbbf24; }
+    .score-num.pass { color: #4ade80; }
+
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+
+    .metric-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .metric-val {
+      font-family: var(--mono);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .metric-lbl {
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .checklist-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .check-box {
+      width: 15px;
+      height: 15px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .check-box.done {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #4ade80;
+    }
+
+    .check-box.todo {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #f87171;
+    }
+
+    .cli-card {
+      background: #080b11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cli-head {
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .cli-body {
+      padding: 9px 11px;
+      font-family: var(--mono);
+      font-size: 10px;
+      line-height: 1.48;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+    }
+
+    .cli-cmd { color: #60a5fa; }
+    .cli-key { color: #93c5fd; }
+    .cli-str { color: #86efac; }
+    .cli-err { color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-icon">&gt;_</div>
+        <span class="brand-title">pre-commit-reviewer</span>
+        <span class="branch-pill" id="branchLabel">feat/webhook-hmac-v2</span>
+      </div>
+
+      <div class="scenario-tabs" role="tablist">
+        <button class="scenario-btn active" data-scenario="blocked" onclick="loadScenario('blocked')">1. Riscos no Stage</button>
+        <button class="scenario-btn" data-scenario="warn" onclick="loadScenario('warn')">2. Sem Testes</button>
+        <button class="scenario-btn" data-scenario="pass" onclick="loadScenario('pass')">3. Diff Limpo</button>
+      </div>
+
+      <div class="topbar-right">
+        <div class="status-badge blocked" id="statusBadge">
+          <span class="status-dot"></span>
+          <span id="statusText">BLOCKED · exit 2</span>
+        </div>
+        <button class="run-btn" onclick="rerunAnimation()">Re-analisar</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <div class="pane-header">
+          <span>Arquivos em Stage</span>
+          <span id="fileCountLabel">4</span>
+        </div>
+        <div class="file-list" id="fileList"></div>
+        <div class="rules-box">
+          <div class="rules-title">Regras Locais Ativas</div>
+          <div class="rule-toggle"><span>Segredos &amp; Tokens</span><span class="rule-pill">CRITICAL</span></div>
+          <div class="rule-toggle"><span>Conflitos Git</span><span class="rule-pill">CRITICAL</span></div>
+          <div class="rule-toggle"><span>Logs / Debug</span><span class="rule-pill">WARNING</span></div>
+          <div class="rule-toggle"><span>Cobertura de Testes</span><span class="rule-pill">WARNING</span></div>
+        </div>
+      </aside>
+
+      <!-- Center Diff Inspector -->
+      <section class="diff-pane">
+        <div class="diff-toolbar">
+          <span class="diff-filepath" id="activeFileLabel">git diff --staged (4 arquivos)</span>
+          <span class="diff-counts" id="diffLineCounts">+11 / -2</span>
+        </div>
+        <div class="diff-scroll" id="diffContainer"></div>
+      </section>
+
+      <!-- Right Review Summary & Checklist -->
+      <aside class="right-pane">
+        <div class="pane-header">
+          <span>Resumo da Revisão</span>
+          <span id="exitLabel">exit code 2</span>
+        </div>
+        <div class="right-content">
+          <div class="score-card">
+            <div class="score-top">
+              <span class="score-label">Risk Score</span>
+              <span class="score-num blocked" id="scoreNumber">75 / 100</span>
+            </div>
+            <div class="metrics-row">
+              <div class="metric-box">
+                <span class="metric-val" style="color:#f87171" id="critCount">1</span>
+                <span class="metric-lbl">Crítico</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-val" style="color:#fbbf24" id="warnCount">2</span>
+                <span class="metric-lbl">Avisos</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-val" style="color:#93c5fd" id="filesMetric">4</span>
+                <span class="metric-lbl">Arquivos</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="checklist-card">
+            <div class="card-title">
+              <span>Checklist Pré-Commit</span>
+              <span id="checkProgress">1/4 ok</span>
+            </div>
+            <div class="check-list" id="checklistContainer"></div>
+          </div>
+
+          <div class="cli-card">
+            <div class="cli-head">
+              <span>CLI JSON Output</span>
+              <span>Python 3.13 stdlib</span>
+            </div>
+            <div class="cli-body" id="cliPreview"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const SCENARIOS = {
+      blocked: {
+        branch: "feat/webhook-hmac-v2",
+        status: "BLOCKED",
+        badgeClass: "blocked",
+        badgeText: "BLOCKED · exit 2",
+        exitLabel: "exit code 2",
+        score: "75 / 100",
+        critical: 1,
+        warnings: 2,
+        totals: "+12 / -2",
+        files: [
+          { path: "src/services/webhook_client.py", added: 4, removed: 1, risk: "critical" },
+          { path: "src/routes/orders.js", added: 4, removed: 0, risk: "warning" },
+          { path: "src/utils/retry.py", added: 3, removed: 1, risk: "clean" },
+          { path: "README.md", added: 1, removed: 0, risk: "clean" }
+        ],
+        blocks: [
+          {
+            file: "src/services/webhook_client.py",
+            hunk: "@@ -40,8 +40,12 @@ class WebhookClient",
+            lines: [
+              { num: 41, type: "ctx", text: '        return {' },
+              { num: 42, type: "del", text: '            "X-Signature-Mode": "v1",' },
+              { num: 42, type: "add", text: '            "X-Signature-Mode": "v2",' },
+              { num: 46, type: "ctx", text: '    def sign_payload(self, body: str) -> str:' },
+              {
+                num: 47,
+                type: "add",
+                severity: "critical",
+                text: '        api_secret = "demo_secret_9f8a7b6c5d4e"',
+                diag: {
+                  level: "critical",
+                  tag: "CRITICAL · hardcoded-secret",
+                  title: "Chave ou segredo hardcoded em atribuição",
+                  hint: "Mova a credencial para variável de ambiente (.env) fora do Git."
+                }
+              },
+              { num: 48, type: "add", text: '        if not body: return ""' },
+              { num: 50, type: "ctx", text: '        return hmac_sha256(api_secret, body)' }
+            ]
+          },
+          {
+            file: "src/routes/orders.js",
+            hunk: "@@ -18,6 +18,9 @@ handleOrderEvent(req, res)",
+            lines: [
+              { num: 18, type: "ctx", text: '  const event = req.body;' },
+              {
+                num: 19,
+                type: "add",
+                severity: "warning",
+                text: '  console.log("debug payload recebido:", event);',
+                diag: {
+                  level: "warning",
+                  tag: "WARNING · debug-statement",
+                  title: "console.log deixado no código",
+                  hint: "Remova o log temporário ou substitua por logger estruturado."
+                }
+              },
+              { num: 20, type: "add", text: '  if (!event || !event.orderId) {' },
+              { num: 21, type: "add", text: '    return res.status(422).json({ ok: false, error: "orderId obrigatorio" });' }
+            ]
+          },
+          {
+            file: "src/utils/retry.py",
+            hunk: "@@ -5,4 +5,6 @@ def backoff_seconds(attempt, base=0.5)",
+            lines: [
+              { num: 7, type: "del", text: '    return base * (2 ** attempt)' },
+              { num: 7, type: "add", text: '    delay = base * (2 ** attempt)' },
+              { num: 8, type: "add", text: '    return min(delay, 30.0)' }
+            ]
+          }
+        ],
+        checklist: [
+          { done: false, label: "Remover credencial hardcoded em webhook_client.py" },
+          { done: true, label: "Nenhum marcador de conflito Git pendente" },
+          { done: false, label: "Remover console.log temporário em orders.js" },
+          { done: false, label: "Adicionar ou atualizar testes para o stage atual" }
+        ],
+        cli: `<span class="cli-cmd">$ python reviewer.py --diff sample_staged.diff --format json</span>
+{
+  <span class="cli-key">"status"</span>: <span class="cli-err">"BLOCKED"</span>,
+  <span class="cli-key">"risk_score"</span>: 75,
+  <span class="cli-key">"findings"</span>: [
+    <span class="cli-str">"CRITICAL webhook_client.py:47 hardcoded-secret"</span>,
+    <span class="cli-str">"WARNING  orders.js:19 debug-statement"</span>,
+    <span class="cli-str">"WARNING  (conjunto staged) missing-tests"</span>
+  ]
+}`
+      },
+      warn: {
+        branch: "refactor/retry-backoff",
+        status: "WARN",
+        badgeClass: "warn",
+        badgeText: "WARN · 1 aviso",
+        exitLabel: "exit code 0 (--strict: 1)",
+        score: "15 / 100",
+        critical: 0,
+        warnings: 1,
+        totals: "+6 / -2",
+        files: [
+          { path: "src/utils/retry.py", added: 6, removed: 2, risk: "warning" }
+        ],
+        blocks: [
+          {
+            file: "src/utils/retry.py",
+            hunk: "@@ -1,9 +1,13 @@ def backoff_seconds(attempt, base=0.5)",
+            lines: [
+              { num: 5, type: "ctx", text: 'def backoff_seconds(attempt: int, base: float = 0.5) -> float:' },
+              { num: 6, type: "del", text: '    return base * (2 ** attempt)' },
+              { num: 6, type: "add", text: '    if attempt < 0:' },
+              { num: 7, type: "add", text: '        return 0.0' },
+              { num: 8, type: "add", text: '    delay = base * (2 ** attempt)' },
+              {
+                num: 9,
+                type: "add",
+                severity: "warning",
+                text: '    return min(delay, 30.0)',
+                diag: {
+                  level: "warning",
+                  tag: "WARNING · missing-tests",
+                  title: "Código alterado sem arquivo de teste no stage",
+                  hint: "Inclua testes cobrindo backoff máximo e tentativa negativa."
+                }
+              }
+            ]
+          }
+        ],
+        checklist: [
+          { done: true, label: "Nenhuma credencial ou token hardcoded no diff" },
+          { done: true, label: "Nenhum marcador de conflito Git pendente" },
+          { done: true, label: "Logs temporários removidos do código" },
+          { done: false, label: "Alterações acompanhadas de testes atualizados" }
+        ],
+        cli: `<span class="cli-cmd">$ python reviewer.py --repo . --format json</span>
+{
+  <span class="cli-key">"status"</span>: <span class="cli-str">"WARN"</span>,
+  <span class="cli-key">"risk_score"</span>: 15,
+  <span class="cli-key">"findings"</span>: [
+    <span class="cli-str">"WARNING (stage) missing-tests"</span>
+  ]
+}`
+      },
+      pass: {
+        branch: "fix/env-secret-loading",
+        status: "PASS",
+        badgeClass: "pass",
+        badgeText: "PASS · pronto",
+        exitLabel: "exit code 0",
+        score: "0 / 100",
+        critical: 0,
+        warnings: 0,
+        totals: "+9 / -3",
+        files: [
+          { path: "src/services/webhook_client.py", added: 3, removed: 2, risk: "clean" },
+          { path: "tests/test_webhook_client.py", added: 6, removed: 1, risk: "clean" }
+        ],
+        blocks: [
+          {
+            file: "src/services/webhook_client.py",
+            hunk: "@@ -44,6 +44,7 @@ class WebhookClient",
+            lines: [
+              { num: 45, type: "ctx", text: '    def sign_payload(self, body: str) -> str:' },
+              { num: 46, type: "del", text: '        api_secret = "demo_secret_9f8a7b6c5d4e"' },
+              { num: 46, type: "add", text: '        secret = os.environ["WEBHOOK_HMAC_SECRET"]' },
+              { num: 47, type: "add", text: '        return hmac_sha256(secret, body)' }
+            ]
+          },
+          {
+            file: "tests/test_webhook_client.py",
+            hunk: "@@ -10,2 +10,7 @@ class WebhookClientTest",
+            lines: [
+              { num: 11, type: "add", text: '    def test_reads_secret_from_env(self, monkeypatch):' },
+              { num: 12, type: "add", text: '        monkeypatch.setenv("WEBHOOK_HMAC_SECRET", "test-key")' },
+              { num: 13, type: "add", text: '        sig = WebhookClient().sign_payload("{}")' },
+              { num: 14, type: "add", text: '        self.assertTrue(len(sig) == 64)' }
+            ]
+          }
+        ],
+        checklist: [
+          { done: true, label: "Nenhuma credencial ou token hardcoded no diff" },
+          { done: true, label: "Nenhum marcador de conflito Git pendente" },
+          { done: true, label: "Logs temporários removidos do código" },
+          { done: true, label: "Alterações acompanhadas de testes atualizados" }
+        ],
+        cli: `<span class="cli-cmd">$ python reviewer.py --repo . --format json</span>
+{
+  <span class="cli-key">"status"</span>: <span class="cli-str">"PASS"</span>,
+  <span class="cli-key">"risk_score"</span>: 0,
+  <span class="cli-key">"findings"</span>: []
+}`
+      }
+    };
+
+    let activeScenario = "blocked";
+    let selectedFile = null;
+
+    function loadScenario(key) {
+      activeScenario = key;
+      selectedFile = null;
+      document.querySelectorAll(".scenario-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.scenario === key);
+      });
+      render();
+    }
+
+    function selectFile(path) {
+      selectedFile = selectedFile === path ? null : path;
+      render();
+    }
+
+    function rerunAnimation() {
+      const badge = document.getElementById("statusBadge");
+      badge.style.opacity = "0.5";
+      setTimeout(() => {
+        badge.style.opacity = "1";
+        render();
+      }, 140);
+    }
+
+    function render() {
+      const data = SCENARIOS[activeScenario];
+      document.getElementById("branchLabel").textContent = data.branch;
+      const badge = document.getElementById("statusBadge");
+      badge.className = `status-badge ${data.badgeClass}`;
+      document.getElementById("statusText").textContent = data.badgeText;
+      document.getElementById("exitLabel").textContent = data.exitLabel;
+
+      const scoreEl = document.getElementById("scoreNumber");
+      scoreEl.textContent = data.score;
+      scoreEl.className = `score-num ${data.badgeClass}`;
+      document.getElementById("critCount").textContent = data.critical;
+      document.getElementById("warnCount").textContent = data.warnings;
+      document.getElementById("filesMetric").textContent = data.files.length;
+      document.getElementById("fileCountLabel").textContent = data.files.length;
+      document.getElementById("diffLineCounts").textContent = data.totals;
+      document.getElementById("activeFileLabel").textContent = selectedFile
+        ? selectedFile
+        : `git diff --staged (${data.files.length} arquivos)`;
+
+      // File list
+      const fileList = document.getElementById("fileList");
+      fileList.innerHTML = data.files.map((f) => {
+        const isActive = selectedFile === f.path ? "active" : "";
+        return `
+          <div class="file-item ${isActive}" onclick="selectFile('${f.path}')">
+            <div class="file-row-top">
+              <span class="risk-dot risk-${f.risk}"></span>
+              <span class="file-name" title="${f.path}">${f.path}</span>
+            </div>
+            <div class="file-row-meta">
+              <span>${f.risk}</span>
+              <span><span class="stat-plus">+${f.added}</span><span class="stat-minus">-${f.removed}</span></span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // Diff blocks
+      const blocks = selectedFile
+        ? data.blocks.filter((b) => b.file === selectedFile)
+        : data.blocks;
+
+      const diffContainer = document.getElementById("diffContainer");
+      diffContainer.innerHTML = blocks.map((block) => {
+        const linesHtml = block.lines.map((ln) => {
+          const sevCls = ln.severity ? `has-${ln.severity}` : "";
+          const sigil = ln.type === "add" ? "+" : ln.type === "del" ? "-" : " ";
+          let html = `
+            <div class="diff-line ${ln.type} ${sevCls}">
+              <span class="ln">${ln.num}</span>
+              <span class="sigil">${sigil}</span>
+              <span class="code-text">${escapeHtml(ln.text)}</span>
+            </div>
+          `;
+          if (ln.diag) {
+            html += `
+              <div class="inline-diagnostic ${ln.diag.level}">
+                <div class="diag-head">
+                  <span class="diag-sev">${ln.diag.tag}</span>
+                  <span class="diag-msg">${escapeHtml(ln.diag.title)}</span>
+                </div>
+                <div class="diag-hint">${escapeHtml(ln.diag.hint)}</div>
+              </div>
+            `;
+          }
+          return html;
+        }).join("");
+
+        return `
+          <div class="diff-block">
+            <div class="diff-block-head">
+              <span>${block.file}</span>
+              <span class="hunk-tag">${block.hunk}</span>
+            </div>
+            ${linesHtml}
+          </div>
+        `;
+      }).join("");
+
+      // Checklist
+      const doneCount = data.checklist.filter((c) => c.done).length;
+      document.getElementById("checkProgress").textContent = `${doneCount}/${data.checklist.length} ok`;
+      document.getElementById("checklistContainer").innerHTML = data.checklist.map((item) => `
+        <div class="check-item">
+          <span class="check-box ${item.done ? "done" : "todo"}">${item.done ? "✓" : "!"}</span>
+          <span>${escapeHtml(item.label)}</span>
+        </div>
+      `).join("");
+
+      document.getElementById("cliPreview").innerHTML = data.cli;
+    }
+
+    function escapeHtml(text) {
+      return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    render();
+  </script>
+</body>
+</html>
