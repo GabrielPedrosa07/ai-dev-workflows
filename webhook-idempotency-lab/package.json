@@ -1,0 +1,13 @@
+{
+  "name": "webhook-idempotency-lab",
+  "version": "1.0.0",
+  "description": "Laboratório educacional de idempotência em webhooks, validação de hash de payload e fila com retry exponencial.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

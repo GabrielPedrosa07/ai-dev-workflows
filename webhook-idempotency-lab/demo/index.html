@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>webhook-idempotency-lab — Webhook & Retry Inspector</title>
+  <style>
+    :root {
+      --bg-root: #0a0e16;
+      --bg-panel: #101622;
+      --bg-elevated: #151d2d;
+      --bg-input: #0c111b;
+      --bg-hover: #1b2538;
+      --border: #222d42;
+      --border-strong: #2f3e5a;
+      --text-main: #e6edf7;
+      --text-muted: #93a1ba;
+      --text-dim: #66758f;
+      --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.14);
+      --cyan: #22d3ee;
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.13);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --purple: #a78bfa;
+      --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: var(--bg-root);
+      color: var(--text-main);
+      font-family: var(--sans);
+      font-size: 12.5px;
+      line-height: 1.4;
+      overflow: hidden;
+    }
+
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Topbar */
+    .topbar {
+      height: 44px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .brand-badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background: linear-gradient(135deg, #2563eb, #06b6d4);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 10.5px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 12.5px;
+      color: var(--text-main);
+    }
+
+    .env-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--cyan);
+      white-space: nowrap;
+    }
+
+    .dot-live {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+    }
+
+    .presets {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      background: var(--bg-root);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .preset-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .preset-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+
+    /* Main 3-column grid */
+    .workbench {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 335px 1fr 375px;
+      min-height: 0;
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-right: 1px solid var(--border);
+      background: var(--bg-panel);
+    }
+
+    .col:last-child { border-right: none; }
+
+    .col-header {
+      height: 36px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-elevated);
+      flex-shrink: 0;
+    }
+
+    .col-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .col-body {
+      flex: 1;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Left Column: Request Builder */
+    .endpoint-bar {
+      display: flex;
+      align-items: center;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .method-tag {
+      background: var(--green-soft);
+      color: var(--green);
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 11px;
+      padding: 6px 9px;
+      border-right: 1px solid var(--border);
+    }
+
+    .endpoint-url {
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-main);
+      flex: 1;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--mono);
+    }
+
+    .hash-pill {
+      font-size: 10.5px;
+      color: var(--purple);
+      background: rgba(167, 139, 250, 0.12);
+      border: 1px solid rgba(167, 139, 250, 0.25);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .input-mono {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 9px;
+      color: var(--cyan);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      outline: none;
+    }
+
+    .payload-box {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .json-editor {
+      flex: 1;
+      width: 100%;
+      resize: none;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 10px;
+      color: #cbd5e1;
+      font-family: var(--mono);
+      font-size: 11.2px;
+      line-height: 1.48;
+      outline: none;
+    }
+
+    .sim-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .toggle-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .toggle-chip input { accent-color: var(--blue); }
+
+    /* Center Column: Store & Retry Queue */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .kpi-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+
+    .kpi-label {
+      font-size: 10.5px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .kpi-value {
+      margin-top: 2px;
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .kpi-value.green { color: var(--green); }
+    .kpi-value.blue { color: var(--blue); }
+    .kpi-value.amber { color: var(--amber); }
+    .kpi-value.red { color: var(--red); }
+
+    .card-panel {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .card-panel.grow { flex: 1; }
+
+    .panel-head {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.015);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    th {
+      text-align: left;
+      padding: 6px 9px;
+      color: var(--text-dim);
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      font-size: 10px;
+      text-transform: uppercase;
+    }
+
+    td {
+      padding: 8px 9px;
+      border-bottom: 1px solid rgba(34, 45, 66, 0.55);
+      color: var(--text-main);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .pill-green { background: var(--green-soft); color: var(--green); border: 1px solid rgba(34, 197, 94, 0.25); }
+    .pill-blue { background: var(--blue-soft); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.25); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.28); }
+    .pill-red { background: var(--red-soft); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.28); }
+
+    /* Backoff Timeline */
+    .backoff-list {
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .backoff-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .backoff-steps {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .step-node {
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+    }
+
+    .step-node.fail { color: var(--amber); border-color: rgba(245, 158, 11, 0.35); background: var(--amber-soft); }
+    .step-node.ok { color: var(--green); border-color: rgba(34, 197, 94, 0.35); background: var(--green-soft); }
+    .step-node.dlq { color: var(--red); border-color: rgba(239, 68, 68, 0.35); background: var(--red-soft); }
+
+    /* Right Column: HTTP Response & Log */
+    .response-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    .headers-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .hdr-line { display: flex; justify-content: space-between; gap: 8px; }
+    .hdr-k { color: var(--text-dim); }
+    .hdr-v { color: var(--cyan); }
+
+    .resp-pre {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.45;
+      color: #d1d5db;
+      overflow: hidden;
+      white-space: pre-wrap;
+    }
+
+    .log-stream {
+      flex: 1;
+      min-height: 0;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 9px;
+      font-family: var(--mono);
+      font-size: 10.6px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      overflow-y: auto;
+    }
+
+    .log-entry {
+      display: flex;
+      gap: 7px;
+      line-height: 1.38;
+      border-bottom: 1px dashed rgba(34, 45, 66, 0.55);
+      padding-bottom: 4px;
+    }
+
+    .log-entry:last-child { border-bottom: none; padding-bottom: 0; }
+    .log-ts { color: var(--text-dim); flex-shrink: 0; }
+    .log-lvl-ok { color: var(--green); }
+    .log-lvl-warn { color: var(--amber); }
+    .log-lvl-err { color: var(--red); }
+    .log-lvl-info { color: var(--blue); }
+
+    /* Footer */
+    .statusbar {
+      height: 26px;
+      background: var(--bg-elevated);
+      border-top: 1px solid var(--border);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">ID</div>
+        <span class="brand-name">webhook-idempotency-lab</span>
+        <span class="env-pill"><span class="dot-live"></span> :3080</span>
+      </div>
+
+      <div class="presets">
+        <button class="preset-btn active" data-preset="replay">Reenvio (201 Replay)</button>
+        <button class="preset-btn" data-preset="fresh">Novo (201)</button>
+        <button class="preset-btn" data-preset="mismatch">Divergente (422)</button>
+        <button class="preset-btn" data-preset="backoff">Backoff</button>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn" id="btnReplayBurst">Reenvio 3x</button>
+        <button class="btn" id="btnReset">Reset</button>
+        <button class="btn btn-primary" id="btnSend">Enviar Webhook</button>
+      </div>
+    </header>
+
+    <main class="workbench">
+      <!-- Left: Request Builder -->
+      <section class="col">
+        <div class="col-header">
+          <span class="col-title">Request · Webhook Dispatcher</span>
+          <span class="status-pill pill-blue">application/json</span>
+        </div>
+        <div class="col-body">
+          <div class="endpoint-bar">
+            <span class="method-tag">POST</span>
+            <span class="endpoint-url">/webhooks/orders</span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label">
+              <span>Header: Idempotency-Key</span>
+              <span class="hash-pill" id="hashPreview">sha256:9f3a8c12</span>
+            </label>
+            <input class="input-mono" id="idemKeyInput" value="idem_ord_98421_confirmed" />
+          </div>
+
+          <div class="payload-box">
+            <div class="field-label">
+              <span>Payload JSON (Evento de Pedido)</span>
+              <span style="color: var(--text-dim);">UTF-8 · Canonical Hash</span>
+            </div>
+            <textarea class="json-editor" id="payloadInput" spellcheck="false"></textarea>
+          </div>
+
+          <div class="sim-options">
+            <label class="toggle-chip">
+              <input type="checkbox" id="chkTransientFail" />
+              <span>Simular falha 503 inicial</span>
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="chkTamper" />
+              <span>Alterar totalCents no reenvio</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Center: Idempotency Store & Retry Queue -->
+      <section class="col">
+        <div class="col-header">
+          <span class="col-title">Idempotency Store & Retry Queue</span>
+          <span class="status-pill pill-green">TTL 24h · Lock Ativo</span>
+        </div>
+        <div class="col-body">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-label">Únicos</div>
+              <div class="kpi-value green" id="kpiUnique">3</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Replays Bloq.</div>
+              <div class="kpi-value blue" id="kpiReplays">4</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Mismatch 422</div>
+              <div class="kpi-value red" id="kpiMismatch">1</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Backoff OK</div>
+              <div class="kpi-value amber" id="kpiRetries">1</div>
+            </div>
+          </div>
+
+          <div class="card-panel grow">
+            <div class="panel-head">
+              <span>Chaves Registradas (IdempotencyStore)</span>
+              <span id="storeCountLabel">4 chaves em memória</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Idempotency-Key</th>
+                  <th>Payload SHA-256</th>
+                  <th>Status</th>
+                  <th>Hits</th>
+                </tr>
+              </thead>
+              <tbody id="storeTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card-panel">
+            <div class="panel-head">
+              <span>Fila de Retry Exponencial (base=50ms, 2^n)</span>
+              <span>Max Retries: 3 · DLQ</span>
+            </div>
+            <div class="backoff-list" id="backoffList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: HTTP Response & Log -->
+      <section class="col">
+        <div class="col-header">
+          <span class="col-title">HTTP Response & Trace</span>
+          <span id="respLatency" style="font-family: var(--mono); font-size: 11px; color: var(--text-dim);">3 ms</span>
+        </div>
+        <div class="col-body">
+          <div class="response-meta">
+            <span id="respStatusPill" class="status-pill pill-blue">201 Created · Replay Cache</span>
+            <span style="color: var(--text-muted);" id="respReplayTag">X-Idempotent-Replay: true</span>
+          </div>
+
+          <div class="headers-box" id="respHeaders">
+            <div class="hdr-line"><span class="hdr-k">Content-Type</span><span class="hdr-v">application/json; charset=utf-8</span></div>
+            <div class="hdr-line"><span class="hdr-k">X-Idempotent-Replay</span><span class="hdr-v">true</span></div>
+            <div class="hdr-line"><span class="hdr-k">Idempotency-Key</span><span class="hdr-v">idem_ord_98421_confirmed</span></div>
+          </div>
+
+          <pre class="resp-pre" id="respBodyPre"></pre>
+
+          <div class="field-label">
+            <span>Execution Log (Side-Effects & Guardrails)</span>
+            <span style="color: var(--green);">Zero duplicidade</span>
+          </div>
+          <div class="log-stream" id="logStream"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span>src/idempotencyStore.js · src/retryQueue.js · src/server.js</span>
+      <span>node --test: 6/6 passed · zero external dependencies</span>
+    </footer>
+  </div>
+
+  <script>
+    const defaultPayload = {
+      eventId: "evt_ord_98421_confirmed",
+      eventType: "ORDER_CONFIRMED",
+      orderId: "ORD-98421",
+      source: "marketplace-sandbox",
+      currency: "BRL",
+      totalCents: 6490,
+      items: [
+        { sku: "KIT-DEV-01", qty: 1, unitCents: 4990 },
+        { sku: "CAFE-ESP-02", qty: 1, unitCents: 1500 }
+      ]
+    };
+
+    const state = {
+      stats: { unique: 3, replays: 4, mismatch: 1, retries: 1 },
+      records: [
+        { key: "idem_ord_98421_confirmed", hash: "9f3a8c12", status: "COMPLETED", pill: "pill-blue", label: "REPLAYED (201)", hits: "1 + 3 replays" },
+        { key: "idem_ord_98419_paid", hash: "4c10e7b1", status: "COMPLETED", pill: "pill-green", label: "PROCESSED", hits: "1 + 1 replay" },
+        { key: "idem_ord_98415_retry", hash: "7a22d904", status: "RECOVERED", pill: "pill-amber", label: "RETRY OK", hits: "3 tentativas" },
+        { key: "idem_ord_98410_tamper", hash: "e19b04fa", status: "BLOCKED", pill: "pill-red", label: "422 MISMATCH", hits: "bloqueado" }
+      ],
+      backoffs: [
+        {
+          key: "idem_ord_98415_retry",
+          steps: [
+            { text: "#1 503", cls: "fail" },
+            { text: "50ms", cls: "" },
+            { text: "#2 503", cls: "fail" },
+            { text: "100ms", cls: "" },
+            { text: "#3 201 OK", cls: "ok" }
+          ]
+        },
+        {
+          key: "idem_ord_98402_down",
+          steps: [
+            { text: "#1 err", cls: "fail" },
+            { text: "50ms", cls: "" },
+            { text: "#2 err", cls: "fail" },
+            { text: "100ms", cls: "" },
+            { text: "DLQ", cls: "dlq" }
+          ]
+        }
+      ],
+      logs: [
+        { ts: "19:34:11", cls: "log-lvl-ok", msg: "[PROCESSED] idem_ord_98421 -> ORD-98421 (1x)" },
+        { ts: "19:34:16", cls: "log-lvl-info", msg: "[REPLAY 3x] idem_ord_98421 -> X-Idempotent-Replay: true" },
+        { ts: "19:34:19", cls: "log-lvl-warn", msg: "[BACKOFF] idem_ord_98415 -> 50ms -> 100ms -> 201 OK" },
+        { ts: "19:34:24", cls: "log-lvl-err", msg: "[422 GUARD] idem_ord_98410 -> hash divergente bloqueado" }
+      ],
+      lastResponse: {
+        statusText: "201 Created · Replay Cache",
+        pillClass: "pill-blue",
+        replayHeader: "true",
+        latency: "2 ms",
+        body: {
+          status: "PROCESSED",
+          idempotencyKey: "idem_ord_98421_confirmed",
+          attempts: 1,
+          delaysMs: [],
+          data: { accepted: true, orderId: "ORD-98421", sideEffectCount: 1 },
+          replayed: true,
+          replaysCount: 3
+        }
+      }
+    };
+
+    function pseudoSha(str) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      return (h >>> 0).toString(16).padStart(8, "0");
+    }
+
+    function render() {
+      document.getElementById("kpiUnique").textContent = state.stats.unique;
+      document.getElementById("kpiReplays").textContent = state.stats.replays;
+      document.getElementById("kpiMismatch").textContent = state.stats.mismatch;
+      document.getElementById("kpiRetries").textContent = state.stats.retries;
+      document.getElementById("storeCountLabel").textContent = `${state.records.length} chaves em memória`;
+
+      const tbody = document.getElementById("storeTableBody");
+      tbody.innerHTML = state.records
+        .slice(0, 5)
+        .map(
+          (r) => `<tr>
+            <td style="color: var(--cyan);">${r.key}</td>
+            <td style="color: var(--purple);">sha256:${r.hash}</td>
+            <td><span class="status-pill ${r.pill}">${r.label}</span></td>
+            <td style="color: var(--text-muted);">${r.hits}</td>
+          </tr>`
+        )
+        .join("");
+
+      const backoffEl = document.getElementById("backoffList");
+      backoffEl.innerHTML = state.backoffs
+        .slice(0, 2)
+        .map(
+          (b) => `<div class="backoff-row">
+            <span style="color: var(--text-muted);">${b.key}</span>
+            <div class="backoff-steps">
+              ${b.steps.map((s) => `<span class="step-node ${s.cls}">${s.text}</span>`).join('<span style="color:var(--text-dim);">→</span>')}
+            </div>
+          </div>`
+        )
+        .join("");
+
+      const pillEl = document.getElementById("respStatusPill");
+      pillEl.className = `status-pill ${state.lastResponse.pillClass}`;
+      pillEl.textContent = state.lastResponse.statusText;
+      document.getElementById("respLatency").textContent = state.lastResponse.latency;
+      document.getElementById("respReplayTag").textContent = `X-Idempotent-Replay: ${state.lastResponse.replayHeader}`;
+      document.getElementById("respHeaders").innerHTML = `
+        <div class="hdr-line"><span class="hdr-k">Content-Type</span><span class="hdr-v">application/json; charset=utf-8</span></div>
+        <div class="hdr-line"><span class="hdr-k">X-Idempotent-Replay</span><span class="hdr-v">${state.lastResponse.replayHeader}</span></div>
+        <div class="hdr-line"><span class="hdr-k">Idempotency-Key</span><span class="hdr-v">${document.getElementById("idemKeyInput").value}</span></div>
+      `;
+      document.getElementById("respBodyPre").textContent = JSON.stringify(state.lastResponse.body, null, 2);
+
+      document.getElementById("logStream").innerHTML = state.logs
+        .slice(0, 7)
+        .map(
+          (l) => `<div class="log-entry">
+            <span class="log-ts">${l.ts}</span>
+            <span class="${l.cls}">${l.msg}</span>
+          </div>`
+        )
+        .join("");
+    }
+
+    function updateHashBadge() {
+      const val = document.getElementById("payloadInput").value;
+      document.getElementById("hashPreview").textContent = `sha256:${pseudoSha(val)}`;
+    }
+
+    function nowTs() {
+      const d = new Date();
+      return d.toTimeString().slice(0, 8);
+    }
+
+    function sendWebhook(forceTamper = false) {
+      const key = document.getElementById("idemKeyInput").value.trim() || "evt_default";
+      let payload;
+      try {
+        payload = JSON.parse(document.getElementById("payloadInput").value);
+      } catch {
+        state.lastResponse = {
+          statusText: "400 Bad Request",
+          pillClass: "pill-red",
+          replayHeader: "false",
+          latency: "1 ms",
+          body: { error: "INVALID_JSON", message: "Request body is not valid JSON." }
+        };
+        render();
+        return;
+      }
+
+      if (forceTamper || document.getElementById("chkTamper").checked) {
+        payload = { ...payload, totalCents: payload.totalCents + 500 };
+      }
+      const hash = pseudoSha(JSON.stringify(payload));
+      const existing = state.records.find((r) => r.key === key);
+
+      if (existing && existing.hash !== hash) {
+        state.stats.mismatch += 1;
+        state.logs.unshift({ ts: nowTs(), cls: "log-lvl-err", msg: `[422 GUARD] ${key} rejeitado: hash divergente` });
+        state.lastResponse = {
+          statusText: "422 Unprocessable Entity",
+          pillClass: "pill-red",
+          replayHeader: "false",
+          latency: "2 ms",
+          body: { error: "PAYLOAD_MISMATCH", idempotencyKey: key, expectedHash: `sha256:${existing.hash}` }
+        };
+        render();
+        return;
+      }
+
+      if (existing) {
+        state.stats.replays += 1;
+        existing.label = "REPLAYED (201)";
+        existing.pill = "pill-blue";
+        state.logs.unshift({ ts: nowTs(), cls: "log-lvl-info", msg: `[REPLAY] ${key} bloqueado via cache (0 side-effects)` });
+        state.lastResponse = {
+          statusText: "201 Created · Replay Cache",
+          pillClass: "pill-blue",
+          replayHeader: "true",
+          latency: "1 ms",
+          body: { status: "PROCESSED", idempotencyKey: key, replayed: true, data: { orderId: payload.orderId } }
+        };
+        render();
+        return;
+      }
+
+      const transient = document.getElementById("chkTransientFail").checked;
+      state.stats.unique += 1;
+      if (transient) state.stats.retries += 1;
+      state.records.unshift({
+        key,
+        hash,
+        status: "COMPLETED",
+        pill: transient ? "pill-amber" : "pill-green",
+        label: transient ? "RETRY OK" : "PROCESSED",
+        hits: transient ? "3 tentativas" : "1 entrega"
+      });
+      state.logs.unshift({
+        ts: nowTs(),
+        cls: transient ? "log-lvl-warn" : "log-lvl-ok",
+        msg: transient ? `[BACKOFF] ${key} recuperado apos 50ms -> 100ms` : `[PROCESSED] ${key} -> ${payload.orderId}`
+      });
+      state.lastResponse = {
+        statusText: "201 Created",
+        pillClass: "pill-green",
+        replayHeader: "false",
+        latency: transient ? "154 ms" : "5 ms",
+        body: {
+          status: "PROCESSED",
+          idempotencyKey: key,
+          attempts: transient ? 3 : 1,
+          delaysMs: transient ? [50, 100] : [],
+          data: { accepted: true, orderId: payload.orderId }
+        }
+      };
+      render();
+    }
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const mode = btn.dataset.preset;
+        document.getElementById("chkTransientFail").checked = mode === "backoff";
+        document.getElementById("chkTamper").checked = mode === "mismatch";
+        if (mode === "fresh") {
+          const id = Math.floor(98500 + Math.random() * 400);
+          document.getElementById("idemKeyInput").value = `idem_ord_${id}_confirmed`;
+          document.getElementById("payloadInput").value = JSON.stringify({ ...defaultPayload, eventId: `evt_ord_${id}`, orderId: `ORD-${id}` }, null, 2);
+        } else {
+          document.getElementById("idemKeyInput").value = "idem_ord_98421_confirmed";
+          document.getElementById("payloadInput").value = JSON.stringify(defaultPayload, null, 2);
+        }
+        updateHashBadge();
+      });
+    });
+
+    document.getElementById("payloadInput").value = JSON.stringify(defaultPayload, null, 2);
+    state.records[0].hash = pseudoSha(document.getElementById("payloadInput").value);
+    document.getElementById("payloadInput").addEventListener("input", updateHashBadge);
+    document.getElementById("btnSend").addEventListener("click", () => sendWebhook(false));
+    document.getElementById("btnReplayBurst").addEventListener("click", () => {
+      sendWebhook(false);
+      sendWebhook(false);
+      sendWebhook(false);
+    });
+    document.getElementById("btnReset").addEventListener("click", () => {
+      state.records = [];
+      state.logs = [{ ts: nowTs(), cls: "log-lvl-info", msg: "[RESET] IdempotencyStore reiniciado." }];
+      state.stats = { unique: 0, replays: 0, mismatch: 0, retries: 0 };
+      render();
+    });
+
+    updateHashBadge();
+    render();
+  </script>
+</body>
+</html>
