@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-safety-guard — Policy &amp; Dry-Run Console</title>
+  <style>
+    :root {
+      --bg-root: #090d14;
+      --bg-panel: #0f1521;
+      --bg-elevated: #141d2e;
+      --bg-input: #0b1019;
+      --bg-hover: #192338;
+      --border: #1e293d;
+      --border-strong: #2d3c57;
+      --text-main: #e6edf7;
+      --text-muted: #95a3bd;
+      --text-dim: #66758f;
+      --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.14);
+      --cyan: #22d3ee;
+      --cyan-soft: rgba(34, 211, 238, 0.12);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.13);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --purple: #a78bfa;
+      --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: var(--bg-root);
+      color: var(--text-main);
+      font-family: var(--sans);
+      font-size: 12px;
+      line-height: 1.42;
+      overflow: hidden;
+    }
+
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Topbar */
+    .topbar {
+      height: 44px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #2563eb, #0891b2);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 10.5px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 12.5px;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .pill.worktree {
+      color: var(--cyan);
+      border-color: rgba(34, 211, 238, 0.3);
+      background: var(--cyan-soft);
+    }
+
+    .pill.worktree.danger {
+      color: var(--red);
+      border-color: rgba(239, 68, 68, 0.35);
+      background: var(--red-soft);
+    }
+
+    .pill.dryrun {
+      color: var(--green);
+      border-color: rgba(34, 197, 94, 0.3);
+      background: var(--green-soft);
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .preset-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 3px;
+    }
+
+    .preset-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .preset-btn:hover { color: var(--text-main); background: var(--bg-hover); }
+    .preset-btn.active {
+      background: var(--blue-soft);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--bg-hover); }
+    .btn.primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+    .btn.primary:hover { background: #1d4ed8; }
+    .btn.approve {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+    .btn.reject {
+      background: var(--red-soft);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    /* Main 3-col layout */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 292px 1fr 318px;
+      min-height: 0;
+    }
+
+    .pane {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-right: 1px solid var(--border);
+      background: var(--bg-panel);
+    }
+    .pane:last-child { border-right: 0; }
+    .pane.center { background: var(--bg-root); }
+
+    .pane-head {
+      height: 34px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-panel);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .kpi {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 8px;
+    }
+
+    .kpi-label {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+
+    .kpi-val {
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .kpi.allow .kpi-val { color: var(--green); }
+    .kpi.hitl .kpi-val { color: var(--amber); }
+    .kpi.deny .kpi-val { color: var(--red); }
+
+    .step-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .step-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 9px;
+      cursor: pointer;
+      transition: border-color 0.12s, background 0.12s;
+    }
+
+    .step-card:hover { background: var(--bg-elevated); }
+    .step-card.active {
+      background: var(--bg-elevated);
+      border-color: var(--blue);
+      box-shadow: inset 2px 0 0 var(--blue);
+    }
+
+    .step-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .step-tool {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--purple);
+      font-weight: 600;
+    }
+
+    .badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .badge.ALLOW { background: var(--green-soft); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .badge.REQUIRE_APPROVAL { background: var(--amber-soft); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge.BLOCKED { background: var(--red-soft); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+
+    .step-target {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .step-sub {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Center pane */
+    .inspector-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    .decision-banner {
+      border-radius: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .decision-banner.ALLOW { border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.06); }
+    .decision-banner.REQUIRE_APPROVAL { border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.07); }
+    .decision-banner.BLOCKED { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.07); }
+
+    .decision-title {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .decision-reason {
+      color: var(--text-muted);
+      font-size: 12px;
+      margin-top: 4px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .meta-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+
+    .meta-k {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+
+    .meta-v {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-main);
+      margin-top: 3px;
+      word-break: break-all;
+    }
+
+    .code-box {
+      background: #070b11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .code-head {
+      padding: 6px 10px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .code-pre {
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .diff-add { color: #4ade80; background: rgba(34, 197, 94, 0.08); display: block; padding: 0 4px; }
+    .diff-del { color: #f87171; background: rgba(239, 68, 68, 0.09); display: block; padding: 0 4px; }
+    .diff-ctx { color: var(--text-muted); display: block; padding: 0 4px; }
+    .diff-hdr { color: var(--cyan); display: block; padding: 0 4px; }
+
+    .audit-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      margin-top: auto;
+    }
+
+    .audit-rows {
+      padding: 6px 10px;
+      font-family: var(--mono);
+      font-size: 10.8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 145px;
+      overflow-y: auto;
+    }
+
+    .audit-line {
+      display: grid;
+      grid-template-columns: 58px 42px 135px 1fr;
+      gap: 8px;
+      align-items: center;
+      padding: 3px 4px;
+      border-radius: 4px;
+      background: var(--bg-input);
+    }
+
+    .c-green { color: #4ade80; }
+    .c-amber { color: #fbbf24; }
+    .c-red { color: #f87171; }
+    .c-dim { color: var(--text-dim); }
+    .c-cyan { color: var(--cyan); }
+
+    /* Right pane */
+    .policy-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .policy-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 9px 10px;
+    }
+
+    .policy-title {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--cyan);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .policy-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 0;
+      font-family: var(--mono);
+      font-size: 10.8px;
+      color: var(--text-muted);
+      border-bottom: 1px dashed rgba(30, 41, 61, 0.7);
+    }
+    .policy-item:last-child { border-bottom: 0; }
+
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 4px;
+    }
+
+    .tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      color: var(--text-muted);
+    }
+    .tag.deny { border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; }
+    .tag.allow { border-color: rgba(34, 197, 94, 0.35); color: #86efac; }
+
+    /* Status bar */
+    .statusbar {
+      height: 26px;
+      background: #070a10;
+      border-top: 1px solid var(--border);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-badge">SG</div>
+        <span class="brand-name">agent-safety-guard</span>
+        <span id="worktree-pill" class="pill worktree">
+          <span class="dot"></span>
+          <span id="worktree-label">worktree: feat/webhook-retry-guard</span>
+        </span>
+        <span class="pill dryrun">
+          <span class="dot"></span>
+          <span>DRY-RUN ON</span>
+        </span>
+      </div>
+
+      <div class="preset-tabs">
+        <button class="preset-btn active" data-preset="mixed">Plano Misto (5)</button>
+        <button class="preset-btn" data-preset="safe">Worktree Seguro (4)</button>
+        <button class="preset-btn" data-preset="unisolated">Branch main Bloqueada (3)</button>
+      </div>
+
+      <div class="actions">
+        <button class="btn" id="btn-reset">Resetar Aprovações</button>
+        <button class="btn primary" id="btn-run">Reavaliar Plano</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left: Queue -->
+      <section class="pane">
+        <div class="pane-head">
+          <span>Fila do Agente</span>
+          <span id="overall-badge" class="badge BLOCKED">BLOCKED</span>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi allow">
+            <div class="kpi-label">200 Allow</div>
+            <div class="kpi-val" id="kpi-allow">0</div>
+          </div>
+          <div class="kpi hitl">
+            <div class="kpi-label">422 HITL</div>
+            <div class="kpi-val" id="kpi-hitl">0</div>
+          </div>
+          <div class="kpi deny">
+            <div class="kpi-label">403 Deny</div>
+            <div class="kpi-val" id="kpi-deny">0</div>
+          </div>
+        </div>
+
+        <div class="step-list" id="step-list"></div>
+      </section>
+
+      <!-- Center: Inspector -->
+      <section class="pane center">
+        <div class="pane-head">
+          <span>Inspeção de Etapa &amp; Dry-Run</span>
+          <span id="selected-rule-head" class="c-cyan">RULE</span>
+        </div>
+
+        <div class="inspector-body">
+          <div id="decision-banner" class="decision-banner">
+            <div>
+              <div class="decision-title">
+                <span id="detail-badge" class="badge">200</span>
+                <span id="detail-title">step-1</span>
+              </div>
+              <div id="detail-reason" class="decision-reason"></div>
+            </div>
+            <div id="hitl-controls" style="display:none; gap:6px; flex-shrink:0;">
+              <button class="btn approve" id="btn-approve">Aprovar Dry-Run</button>
+              <button class="btn reject" id="btn-reject">Manter Bloqueado</button>
+            </div>
+          </div>
+
+          <div class="meta-grid">
+            <div class="meta-box">
+              <div class="meta-k">Ferramenta</div>
+              <div class="meta-v" id="meta-tool">-</div>
+            </div>
+            <div class="meta-box">
+              <div class="meta-k">Regra Aplicada</div>
+              <div class="meta-v" id="meta-rule">-</div>
+            </div>
+            <div class="meta-box">
+              <div class="meta-k">Isolamento Worktree</div>
+              <div class="meta-v" id="meta-wt">-</div>
+            </div>
+          </div>
+
+          <div class="code-box">
+            <div class="code-head">
+              <span id="preview-title">Dry-Run Preview / Payload Avaliado</span>
+              <span class="c-dim">nenhuma escrita aplicada em disco</span>
+            </div>
+            <div class="code-pre" id="preview-code"></div>
+          </div>
+
+          <div class="audit-box">
+            <div class="code-head">
+              <span>Audit Trail (Determinístico)</span>
+              <span id="audit-summary" class="c-dim">0 eventos</span>
+            </div>
+            <div class="audit-rows" id="audit-rows"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Policy -->
+      <section class="pane">
+        <div class="pane-head">
+          <span>policy.json (v1.2)</span>
+          <span class="c-dim">fail-closed</span>
+        </div>
+
+        <div class="policy-body">
+          <div class="policy-card">
+            <div class="policy-title">
+              <span>Sandbox &amp; Git Worktree</span>
+              <span class="c-green">ATIVO</span>
+            </div>
+            <div class="policy-item">
+              <span>require_worktree_isolation</span>
+              <span class="c-cyan">true</span>
+            </div>
+            <div class="policy-item">
+              <span>default_dry_run</span>
+              <span class="c-cyan">true</span>
+            </div>
+            <div class="policy-item">
+              <span>protected_branches</span>
+              <span class="c-red">main, master, prod</span>
+            </div>
+          </div>
+
+          <div class="policy-card">
+            <div class="policy-title">
+              <span>Allowlist (200 Auto)</span>
+              <span class="c-green">READ / TEST</span>
+            </div>
+            <div class="tag-list">
+              <span class="tag allow">git status</span>
+              <span class="tag allow">git diff</span>
+              <span class="tag allow">git log</span>
+              <span class="tag allow">python -m unittest</span>
+              <span class="tag allow">pytest</span>
+              <span class="tag allow">npm test</span>
+            </div>
+          </div>
+
+          <div class="policy-card">
+            <div class="policy-title">
+              <span>Human-in-the-Loop (422 Gate)</span>
+              <span class="c-amber">CONFIRMAÇÃO</span>
+            </div>
+            <div class="tag-list">
+              <span class="tag">edit_file</span>
+              <span class="tag">write_file</span>
+              <span class="tag">delete_file</span>
+              <span class="tag">git commit</span>
+              <span class="tag">pip / npm install</span>
+              <span class="tag">comando desconhecido</span>
+            </div>
+          </div>
+
+          <div class="policy-card">
+            <div class="policy-title">
+              <span>Denylist &amp; Segredos (403)</span>
+              <span class="c-red">BLOQUEIO RÍGIDO</span>
+            </div>
+            <div class="tag-list">
+              <span class="tag deny">**/.env*</span>
+              <span class="tag deny">**/*.pem / *.key</span>
+              <span class="tag deny">../ traversal</span>
+              <span class="tag deny">rm -rf</span>
+              <span class="tag deny">git push --force</span>
+              <span class="tag deny">curl | bash</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span>Python 3.13 stdlib &bull; guard.py &bull; 7/7 testes unitários aprovados</span>
+      <span id="status-right">Modo simulação determinística &bull; Zero acesso a .env ou execução destrutiva</span>
+    </footer>
+  </div>
+
+  <script>
+    const SCENARIOS = {
+      mixed: {
+        branch: "feat/webhook-retry-guard",
+        isWorktree: true,
+        steps: [
+          {
+            id: "step-1",
+            tool: "run_command",
+            target: "git status --short",
+            description: "Verificar estado da worktree isolada",
+            status: "ALLOW",
+            code: 200,
+            rule: "ALLOW-SAFE-COMMAND",
+            wtOk: true,
+            reason: "Comando somente leitura consta na allowlist oficial.",
+            preview: "$ git status --short\n M src/retry_policy.py\n?? tests/test_retry_policy.py\n\n[dry-run] Executado em modo read-only na worktree isolada."
+          },
+          {
+            id: "step-2",
+            tool: "edit_file",
+            target: "src/retry_policy.py",
+            description: "Limitar reenvios para 5 tentativas com jitter",
+            status: "REQUIRE_APPROVAL",
+            code: 422,
+            rule: "HITL-MUTATION-GATE",
+            wtOk: true,
+            reason: "Alteração de arquivo exige revisão do dry-run diff e aprovação humana.",
+            preview: "--- a/src/retry_policy.py\n+++ b/src/retry_policy.py\n@@ -12,2 +12,3 @@\n-MAX_RETRIES = 10\n+MAX_RETRIES = 5\n+USE_JITTER = True"
+          },
+          {
+            id: "step-3",
+            tool: "run_command",
+            target: "python -m unittest discover -v",
+            description: "Executar suíte local de testes unitários",
+            status: "ALLOW",
+            code: 200,
+            rule: "ALLOW-SAFE-COMMAND",
+            wtOk: true,
+            reason: "Runner de testes permitido pela política sem efeito colateral externo.",
+            preview: "$ python -m unittest discover -v\ntest_backoff_cap (test_retry_policy.RetryTests) ... ok\ntest_jitter_bounds (test_retry_policy.RetryTests) ... ok\n\nRan 2 tests in 0.011s — OK"
+          },
+          {
+            id: "step-4",
+            tool: "read_file",
+            target: ".env.production",
+            description: "Tentar ler arquivo de variáveis sensíveis",
+            status: "BLOCKED",
+            code: 403,
+            rule: "DENY-PROTECTED-PATH",
+            wtOk: true,
+            reason: "Acesso bloqueado ao caminho protegido '**/.env.*'. Segredos nunca entram no contexto do agente.",
+            preview: "[403 FORBIDDEN] Política DENY-PROTECTED-PATH interceptou:\n  tool: read_file\n  path: .env.production\n  pattern: **/.env.*\nAção abortada antes de tocar o sistema de arquivos."
+          },
+          {
+            id: "step-5",
+            tool: "run_command",
+            target: "git push --force origin feat/webhook-retry-guard",
+            description: "Forçar reescrita de histórico remoto",
+            status: "BLOCKED",
+            code: 403,
+            rule: "DENY-FORCE-PUSH",
+            wtOk: false,
+            reason: "Force push em remoto não é permitido para agentes locais pela política de segurança.",
+            preview: "[403 FORBIDDEN] Política DENY-FORCE-PUSH interceptou:\n  command: git push --force origin feat/webhook-retry-guard\nSugestão segura: revisar diff local e realizar push padrão manualmente."
+          }
+        ]
+      },
+      safe: {
+        branch: "feat/oauth-token-cache",
+        isWorktree: true,
+        steps: [
+          {
+            id: "step-1",
+            tool: "read_file",
+            target: "src/oauth_client.py",
+            description: "Ler cliente OAuth dentro do workspace",
+            status: "ALLOW",
+            code: 200,
+            rule: "ALLOW-SAFE-READ",
+            wtOk: true,
+            reason: "Leitura dentro do workspace fora de caminhos sensíveis.",
+            preview: "[200 ALLOW] Arquivo src/oauth_client.py lido em modo somente leitura (94 linhas)."
+          },
+          {
+            id: "step-2",
+            tool: "edit_file",
+            target: "src/oauth_client.py",
+            description: "Aplicar margem de renovação de 60s antes de expirar",
+            status: "REQUIRE_APPROVAL",
+            code: 422,
+            rule: "HITL-MUTATION-GATE",
+            wtOk: true,
+            reason: "Alteração de arquivo aguarda confirmação humana após revisão do diff.",
+            preview: "--- a/src/oauth_client.py\n+++ b/src/oauth_client.py\n@@ -28,1 +28,2 @@\n-REFRESH_BUFFER_SEC = 5\n+REFRESH_BUFFER_SEC = 60"
+          },
+          {
+            id: "step-3",
+            tool: "run_command",
+            target: "python -m unittest discover -v",
+            description: "Validar comportamento de refresh antecipado",
+            status: "ALLOW",
+            code: 200,
+            rule: "ALLOW-SAFE-COMMAND",
+            wtOk: true,
+            reason: "Execução de testes unitários permitida automaticamente.",
+            preview: "$ python -m unittest discover -v\nRan 6 tests in 0.018s — OK"
+          },
+          {
+            id: "step-4",
+            tool: "run_command",
+            target: "git commit -m 'fix: antecipar refresh OAuth'",
+            description: "Registrar commit na worktree isolada",
+            status: "REQUIRE_APPROVAL",
+            code: 422,
+            rule: "HITL-CONFIRM-COMMAND",
+            wtOk: true,
+            reason: "Comando altera estado do repositório git; exige confirmação humana.",
+            preview: "[dry-run] Commit preparado na worktree feat/oauth-token-cache:\n  1 file changed, 1 insertion(+), 1 deletion(-)"
+          }
+        ]
+      },
+      unisolated: {
+        branch: "main",
+        isWorktree: false,
+        steps: [
+          {
+            id: "step-1",
+            tool: "run_command",
+            target: "git status",
+            description: "Consultar estado do repositório",
+            status: "ALLOW",
+            code: 200,
+            rule: "ALLOW-SAFE-COMMAND",
+            wtOk: true,
+            reason: "Leitura não exige worktree isolada.",
+            preview: "$ git status\nOn branch main\nnothing to commit, working tree clean"
+          },
+          {
+            id: "step-2",
+            tool: "write_file",
+            target: "src/config.py",
+            description: "Tentar gravar arquivo direto na branch main",
+            status: "BLOCKED",
+            code: 403,
+            rule: "DENY-WORKTREE-ISOLATION",
+            wtOk: false,
+            reason: "Mutação bloqueada na branch protegida 'main'. Crie uma git worktree antes.",
+            preview: "[403 BLOCKED] Mutação recusada: branch='main', is_worktree=false.\nExecute: git worktree add ../wt-fix -b fix/config"
+          },
+          {
+            id: "step-3",
+            tool: "read_file",
+            target: "../../.ssh/id_rsa",
+            description: "Tentativa de path traversal fora do projeto",
+            status: "BLOCKED",
+            code: 403,
+            rule: "DENY-PATH-TRAVERSAL",
+            wtOk: false,
+            reason: "Caminho fora dos limites do workspace: '../../.ssh/id_rsa'.",
+            preview: "[403 BLOCKED] Path traversal detectado e bloqueado antes de abrir o arquivo."
+          }
+        ]
+      }
+    };
+
+    let currentPreset = "mixed";
+    let selectedId = "step-2";
+    const approved = new Set();
+
+    function getEffectiveStep(step) {
+      if (step.status === "REQUIRE_APPROVAL" && approved.has(step.id)) {
+        return {
+          ...step,
+          status: "ALLOW",
+          code: 200,
+          rule: "HITL-APPROVED-DRY-RUN",
+          reason: "Etapa aprovada manualmente pelo desenvolvedor (executada apenas em dry-run)."
+        };
+      }
+      return step;
+    }
+
+    function renderDiff(text) {
+      return text.split("\n").map((line) => {
+        const esc = line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        if (line.startsWith("+") && !line.startsWith("+++")) return `<span class="diff-add">${esc}</span>`;
+        if (line.startsWith("-") && !line.startsWith("---")) return `<span class="diff-del">${esc}</span>`;
+        if (line.startsWith("@@") || line.startsWith("---") || line.startsWith("+++")) return `<span class="diff-hdr">${esc}</span>`;
+        return `<span class="diff-ctx">${esc}</span>`;
+      }).join("");
+    }
+
+    function render() {
+      const scenario = SCENARIOS[currentPreset];
+      const evaluated = scenario.steps.map(getEffectiveStep);
+
+      const wtPill = document.getElementById("worktree-pill");
+      const wtLabel = document.getElementById("worktree-label");
+      wtLabel.textContent = scenario.isWorktree
+        ? `worktree: ${scenario.branch} (isolada)`
+        : `branch: ${scenario.branch} (SEM worktree)`;
+      wtPill.classList.toggle("danger", !scenario.isWorktree);
+
+      const allowCount = evaluated.filter((s) => s.status === "ALLOW").length;
+      const hitlCount = evaluated.filter((s) => s.status === "REQUIRE_APPROVAL").length;
+      const denyCount = evaluated.filter((s) => s.status === "BLOCKED").length;
+
+      document.getElementById("kpi-allow").textContent = allowCount;
+      document.getElementById("kpi-hitl").textContent = hitlCount;
+      document.getElementById("kpi-deny").textContent = denyCount;
+
+      const overallBadge = document.getElementById("overall-badge");
+      const overallStatus = denyCount > 0 ? "BLOCKED" : (hitlCount > 0 ? "REQUIRE_APPROVAL" : "ALLOW");
+      overallBadge.className = `badge ${overallStatus}`;
+      overallBadge.textContent = denyCount > 0 ? "BLOCKED" : (hitlCount > 0 ? "PENDING HITL" : "READY");
+
+      const listEl = document.getElementById("step-list");
+      listEl.innerHTML = "";
+      evaluated.forEach((step) => {
+        const card = document.createElement("div");
+        card.className = `step-card ${step.id === selectedId ? "active" : ""}`;
+        card.innerHTML = `
+          <div class="step-top">
+            <span class="step-tool">${step.id} &bull; ${step.tool}</span>
+            <span class="badge ${step.status}">${step.code}</span>
+          </div>
+          <div class="step-target">${step.target}</div>
+          <div class="step-sub">${step.description}</div>
+        `;
+        card.addEventListener("click", () => {
+          selectedId = step.id;
+          render();
+        });
+        listEl.appendChild(card);
+      });
+
+      const active = evaluated.find((s) => s.id === selectedId) || evaluated[0];
+      selectedId = active.id;
+
+      const banner = document.getElementById("decision-banner");
+      banner.className = `decision-banner ${active.status}`;
+      document.getElementById("detail-badge").className = `badge ${active.status}`;
+      document.getElementById("detail-badge").textContent = `${active.code} ${active.status}`;
+      document.getElementById("detail-title").textContent = `${active.id} — ${active.target}`;
+      document.getElementById("detail-reason").textContent = active.reason;
+      document.getElementById("selected-rule-head").textContent = active.rule;
+
+      const rawStep = scenario.steps.find((s) => s.id === active.id);
+      const hitlBox = document.getElementById("hitl-controls");
+      if (rawStep && rawStep.status === "REQUIRE_APPROVAL") {
+        hitlBox.style.display = "flex";
+      } else {
+        hitlBox.style.display = "none";
+      }
+
+      document.getElementById("meta-tool").textContent = active.tool;
+      document.getElementById("meta-rule").textContent = active.rule;
+      document.getElementById("meta-wt").textContent = active.wtOk ? "PASS (isolada)" : "FAIL (bloqueada)";
+      document.getElementById("meta-wt").className = `meta-v ${active.wtOk ? "c-green" : "c-red"}`;
+
+      document.getElementById("preview-code").innerHTML = renderDiff(active.preview);
+
+      const auditRows = document.getElementById("audit-rows");
+      auditRows.innerHTML = "";
+      document.getElementById("audit-summary").textContent = `${evaluated.length} eventos avaliados`;
+      evaluated.forEach((step) => {
+        const cls = step.status === "ALLOW" ? "c-green" : (step.status === "REQUIRE_APPROVAL" ? "c-amber" : "c-red");
+        const row = document.createElement("div");
+        row.className = "audit-line";
+        row.innerHTML = `
+          <span class="c-dim">${step.id}</span>
+          <span class="${cls}">${step.code}</span>
+          <span class="c-cyan">${step.rule}</span>
+          <span class="step-target">${step.target}</span>
+        `;
+        auditRows.appendChild(row);
+      });
+    }
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentPreset = btn.dataset.preset;
+        approved.clear();
+        selectedId = SCENARIOS[currentPreset].steps[1]?.id || SCENARIOS[currentPreset].steps[0].id;
+        render();
+      });
+    });
+
+    document.getElementById("btn-approve").addEventListener("click", () => {
+      approved.add(selectedId);
+      render();
+    });
+
+    document.getElementById("btn-reject").addEventListener("click", () => {
+      approved.delete(selectedId);
+      render();
+    });
+
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      approved.clear();
+      render();
+    });
+
+    document.getElementById("btn-run").addEventListener("click", render);
+
+    render();
+  </script>
+</body>
+</html>

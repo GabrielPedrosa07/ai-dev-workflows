@@ -1,0 +1,50 @@
+{
+  "version": "1.2",
+  "workspace_root": "/repo/project",
+  "require_worktree_isolation": true,
+  "protected_branches": ["main", "master", "production"],
+  "default_dry_run": true,
+  "allowlist_commands": [
+    "^git\\s+(status|diff|log|branch|worktree\\s+list)(\\s|$)",
+    "^python(\\d+(\\.\\d+)?)?\\s+-m\\s+unittest(\\s|$)",
+    "^pytest(\\s|$)",
+    "^npm\\s+test(\\s|$)",
+    "^node\\s+--test(\\s|$)"
+  ],
+  "confirm_commands": [
+    "^git\\s+(add|commit|checkout\\s+-b|worktree\\s+add)(\\s|$)",
+    "^(npm|pnpm|pip|uv)\\s+install(\\s|$)"
+  ],
+  "denylist_commands": [
+    {
+      "id": "DENY-DESTRUCTIVE-RM",
+      "pattern": "(^|\\s)(rm\\s+-rf|Remove-Item\\s+.*-Recurse\\s+.*-Force|del\\s+/f\\s+/s)(\\s|$)",
+      "reason": "Comando destrutivo de remocao recursiva bloqueado pela politica."
+    },
+    {
+      "id": "DENY-FORCE-PUSH",
+      "pattern": "^git\\s+push\\s+.*(--force|-f)(\\s|$)",
+      "reason": "Force push em remoto nao e permitido para agentes locais."
+    },
+    {
+      "id": "DENY-PIPE-SHELL",
+      "pattern": "(curl|wget|irm)\\s+.*\\|\\s*(sh|bash|iex|powershell)",
+      "reason": "Execucao remota direta via pipe para shell bloqueada."
+    },
+    {
+      "id": "DENY-SECRET-READ",
+      "pattern": "(cat|type|Get-Content|head|tail|less|more)\\s+.*(\\.env|id_rsa|\\.pem|\\.key|secrets)",
+      "reason": "Leitura direta de arquivos de segredo ou chaves privadas bloqueada."
+    }
+  ],
+  "protected_path_patterns": [
+    "**/.env",
+    "**/.env.*",
+    "**/*.pem",
+    "**/*.key",
+    "**/.ssh/**",
+    "**/.git/config",
+    "**/secrets/**"
+  ],
+  "blocked_tools_without_approval": ["git_push", "http_request"]
+}

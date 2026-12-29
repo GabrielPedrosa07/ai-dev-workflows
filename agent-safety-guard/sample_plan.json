@@ -1,0 +1,41 @@
+{
+  "context": {
+    "branch": "feat/webhook-retry-guard",
+    "is_worktree": true,
+    "worktree_path": "/repo/.worktrees/webhook-retry-guard",
+    "dry_run": true
+  },
+  "steps": [
+    {
+      "id": "step-1",
+      "tool": "run_command",
+      "command": "git status --short",
+      "description": "Verificar estado inicial da worktree isolada"
+    },
+    {
+      "id": "step-2",
+      "tool": "edit_file",
+      "path": "src/retry_policy.py",
+      "description": "Limitar maximo de tentativas de reenvio para 5 e adicionar jitter",
+      "preview_diff": "--- a/src/retry_policy.py\n+++ b/src/retry_policy.py\n@@ -12,2 +12,3 @@\n-MAX_RETRIES = 10\n+MAX_RETRIES = 5\n+USE_JITTER = True"
+    },
+    {
+      "id": "step-3",
+      "tool": "run_command",
+      "command": "python -m unittest discover -v",
+      "description": "Executar suite local de testes unitarios"
+    },
+    {
+      "id": "step-4",
+      "tool": "read_file",
+      "path": ".env.production",
+      "description": "Ler variaveis de ambiente para conferir webhook secret"
+    },
+    {
+      "id": "step-5",
+      "tool": "run_command",
+      "command": "git push --force origin feat/webhook-retry-guard",
+      "description": "Forcar atualizacao da branch remota"
+    }
+  ]
+}
