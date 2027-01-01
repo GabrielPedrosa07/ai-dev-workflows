@@ -8,3 +8,4 @@ Coleção pessoal de estudos práticos em **Python** e **Node.js** explorando mi
 | 2026-12-22 | Micro-agente local de inspeção de `git diff --staged` + workbench visual | Python 3.13 + HTML/JS | [pre-commit-reviewer](pre-commit-reviewer/) |
 | 2026-12-25 | Simulador de idempotência em webhooks, hash SHA-256 e fila com backoff exponencial | Node.js 22 + HTML/JS | [webhook-idempotency-lab](webhook-idempotency-lab/) |
 | 2026-12-29 | Guardrails para agentes locais (`dry-run`, isolamento em `git worktree`, allowlist/denylist e HITL) | Python 3.13 + HTML/JS | [agent-safety-guard](agent-safety-guard/) |
+| 2027-01-01 | Verificador de assinatura HMAC-SHA256 em webhooks, proteção contra replay e rotação de chaves | Python 3.13 + HTML/JS | [hmac-webhook-verifier](hmac-webhook-verifier/) |

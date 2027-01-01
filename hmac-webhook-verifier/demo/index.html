@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>hmac-webhook-verifier — HMAC-SHA256 & Replay Inspector</title>
+  <style>
+    :root {
+      --bg-root: #090d14;
+      --bg-panel: #0f1520;
+      --bg-elevated: #141c2b;
+      --bg-input: #0b1019;
+      --bg-hover: #1a2436;
+      --border: #202b3f;
+      --border-strong: #2d3d59;
+      --text-main: #e6edf7;
+      --text-muted: #93a3bd;
+      --text-dim: #65758f;
+      --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.14);
+      --cyan: #22d3ee;
+      --cyan-soft: rgba(34, 211, 238, 0.12);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.13);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --purple: #a78bfa;
+      --mono: "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: var(--bg-root);
+      color: var(--text-main);
+      font-family: var(--sans);
+      font-size: 12px;
+      line-height: 1.38;
+      overflow: hidden;
+    }
+
+    .shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Topbar */
+    .topbar {
+      height: 44px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .brand-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #2563eb, #06b6d4);
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 11px;
+      color: #fff;
+    }
+
+    .brand-name {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 12.5px;
+      letter-spacing: -0.01em;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--cyan);
+      white-space: nowrap;
+    }
+
+    .dot-live {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+    }
+
+    .presets {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+    }
+
+    .preset-btn {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+
+    .preset-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+      border-color: var(--border-strong);
+    }
+
+    .preset-btn.active {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: #93c5fd;
+    }
+
+    /* Main split */
+    .workspace {
+      display: grid;
+      grid-template-columns: 45% 55%;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .pane {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      padding: 10px 12px;
+      gap: 9px;
+    }
+
+    .pane-left {
+      border-right: 1px solid var(--border);
+      background: var(--bg-root);
+    }
+
+    .pane-right {
+      background: #0a0f18;
+    }
+
+    /* Endpoint bar */
+    .endpoint-bar {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+
+    .method-tag {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    .endpoint-url {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-main);
+      flex: 1;
+    }
+
+    .send-btn {
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 5px 12px;
+      font-weight: 600;
+      font-size: 11.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .send-btn:hover { background: #2563eb; }
+
+    /* Cards / sections */
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 6px 10px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .card-meta {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+    }
+
+    .kv-grid {
+      padding: 7px 10px;
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 5px 8px;
+      align-items: center;
+    }
+
+    .kv-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .kv-input, .kv-select {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: var(--text-main);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 4px 7px;
+      outline: none;
+    }
+
+    .kv-input:focus, .kv-select:focus, .code-area:focus {
+      border-color: var(--blue);
+    }
+
+    .inline-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mini-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .mini-ok { background: var(--green-soft); color: var(--green); border: 1px solid rgba(34, 197, 94, 0.3); }
+    .mini-warn { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.3); }
+    .mini-err { background: var(--red-soft); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.3); }
+    .mini-info { background: var(--blue-soft); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); }
+
+    .body-card {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .code-area {
+      flex: 1;
+      width: 100%;
+      background: var(--bg-input);
+      color: #cfe0ff;
+      border: none;
+      padding: 9px 10px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.45;
+      resize: none;
+      outline: none;
+    }
+
+    .action-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-elevated);
+      gap: 6px;
+    }
+
+    .btn-ghost {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 5px;
+      padding: 3px 8px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--border-strong);
+      color: var(--text-main);
+    }
+
+    /* Right side: Verification status + pipeline + digest diff + audit */
+    .status-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      gap: 10px;
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .http-badge {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .status-200 { background: var(--green-soft); color: var(--green); border: 1px solid rgba(34, 197, 94, 0.4); }
+    .status-401 { background: var(--red-soft); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.4); }
+    .status-409 { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.4); }
+
+    .status-title {
+      font-weight: 600;
+      font-size: 12.5px;
+      color: var(--text-main);
+    }
+
+    .status-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-metrics {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .pipeline-list {
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .pipe-step {
+      display: grid;
+      grid-template-columns: 20px 150px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+    }
+
+    .pipe-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .pipe-ok { background: var(--green-soft); color: var(--green); }
+    .pipe-fail { background: var(--red-soft); color: var(--red); }
+    .pipe-skip { background: rgba(101, 117, 143, 0.16); color: var(--text-dim); }
+
+    .pipe-name {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .pipe-detail {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pipe-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+
+    /* Digest compare */
+    .digest-box {
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .digest-row {
+      display: grid;
+      grid-template-columns: 115px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 4px 8px;
+    }
+
+    .digest-label {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .digest-hex {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--cyan);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .digest-hex.mismatch { color: var(--red); }
+
+    /* Audit table */
+    .audit-card {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .audit-wrap {
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+
+    th {
+      text-align: left;
+      padding: 5px 10px;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-dim);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-input);
+      position: sticky;
+      top: 0;
+    }
+
+    td {
+      padding: 5px 10px;
+      border-bottom: 1px solid rgba(32, 43, 63, 0.55);
+      font-family: var(--mono);
+      font-size: 10.8px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    td.reason-col {
+      font-family: var(--sans);
+      color: var(--text-main);
+      max-width: 230px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    tr:hover td { background: rgba(26, 36, 54, 0.45); }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">{}</div>
+        <span class="brand-name">hmac-webhook-verifier</span>
+        <span class="pill"><span class="dot-live"></span>HMAC-SHA256 · compare_digest</span>
+      </div>
+      <div class="presets">
+        <button class="preset-btn active" data-preset="valid">Válido (200)</button>
+        <button class="preset-btn" data-preset="tampered">Adulterado (401)</button>
+        <button class="preset-btn" data-preset="expired">Expirado (401)</button>
+        <button class="preset-btn" data-preset="replay">Replay (409)</button>
+        <button class="preset-btn" data-preset="rotation">Rotação (200)</button>
+        <button class="preset-btn" data-preset="reserialized">JSON Re-serializado</button>
+      </div>
+    </header>
+
+    <!-- Main Workbench -->
+    <main class="workspace">
+      <!-- Left: Request & Signature Composer -->
+      <section class="pane pane-left">
+        <div class="endpoint-bar">
+          <span class="method-tag">POST</span>
+          <span class="endpoint-url">https://sandbox.local/webhooks/verify</span>
+          <button class="send-btn" id="verifyBtn">Verificar Entrega</button>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Chaves &amp; Headers da Entrega</span>
+            <span class="card-meta" id="signedBaseMeta">assinado sobre: "&lt;ts&gt;.&lt;raw_body&gt;"</span>
+          </div>
+          <div class="kv-grid">
+            <label class="kv-label" for="secretSelect">Secret Slot</label>
+            <div class="inline-row">
+              <select class="kv-select" id="secretSelect">
+                <option value="active">active · whsec_demo_active_2027</option>
+                <option value="previous">previous · whsec_demo_prev_2026</option>
+                <option value="attacker">wrong · whsec_attacker_invalid</option>
+              </select>
+              <span class="mini-tag mini-info" id="rotationTag">grace-period ON</span>
+            </div>
+
+            <label class="kv-label" for="deliveryInput">X-Delivery-Id</label>
+            <input class="kv-input" id="deliveryInput" value="deliv_98f1a2c4" />
+
+            <label class="kv-label" for="timestampInput">X-Webhook-Timestamp</label>
+            <div class="inline-row">
+              <input class="kv-input" id="timestampInput" />
+              <span class="mini-tag mini-ok" id="ageBadge">+12s / ±300s</span>
+            </div>
+
+            <label class="kv-label" for="signatureInput">X-Webhook-Signature</label>
+            <input class="kv-input" id="signatureInput" />
+          </div>
+        </div>
+
+        <div class="card body-card">
+          <div class="card-header">
+            <span class="card-title">Raw Request Body (Bytes Exatos)</span>
+            <span class="card-meta" id="byteCountMeta">146 bytes UTF-8</span>
+          </div>
+          <textarea class="code-area" id="payloadInput" spellcheck="false"></textarea>
+          <div class="action-strip">
+            <div class="inline-row">
+              <button class="btn-ghost" id="resignBtn">Reassinar</button>
+              <button class="btn-ghost" id="tamperBtn">Adulterar valor</button>
+            </div>
+            <span class="card-meta">Valide bytes brutos antes do json.loads()</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Pipeline, Digest Compare & Audit Log -->
+      <section class="pane pane-right">
+        <div class="status-banner" id="statusBanner">
+          <div class="status-left">
+            <span class="http-badge status-200" id="httpBadge">200 VERIFIED</span>
+            <div>
+              <div class="status-title" id="statusTitle">Assinatura HMAC-SHA256 válida e entrega inédita</div>
+              <div class="status-sub" id="statusSub">Chave 'active' confirmada via timing-safe compare_digest</div>
+            </div>
+          </div>
+          <div class="status-metrics">
+            <span id="metricKey">slot: active</span>
+            <span id="metricLatency">1.4 ms</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Pipeline de Segurança (Ordem Obrigatória)</span>
+            <span class="card-meta">fail-closed antes de processar negócio</span>
+          </div>
+          <div class="pipeline-list" id="pipelineList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Comparação em Tempo Constante (SHA-256 Digest)</span>
+            <span class="card-meta" id="digestMatchMeta">64/64 hex chars idênticos</span>
+          </div>
+          <div class="digest-box">
+            <div class="digest-row">
+              <span class="digest-label">Expected (server)</span>
+              <span class="digest-hex" id="expectedDigest">—</span>
+              <span class="mini-tag mini-info">HMAC</span>
+            </div>
+            <div class="digest-row">
+              <span class="digest-label">Received (header)</span>
+              <span class="digest-hex" id="receivedDigest">—</span>
+              <span class="mini-tag mini-ok" id="digestBadge">MATCH</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card audit-card">
+          <div class="card-header">
+            <span class="card-title">Histórico de Entregas &amp; Replay Cache (TTL 300s)</span>
+            <span class="card-meta" id="cacheCountMeta">3 chaves no cache</span>
+          </div>
+          <div class="audit-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Delivery ID</th>
+                  <th>Evento</th>
+                  <th>Chave / Janela</th>
+                  <th>Resultado</th>
+                </tr>
+              </thead>
+              <tbody id="auditBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const SECRETS = {
+      active: "whsec_demo_active_2027",
+      previous: "whsec_demo_prev_2026",
+      attacker: "whsec_attacker_invalid",
+    };
+
+    const BASE_NOW = Math.floor(Date.now() / 1000);
+
+    const DEFAULT_PAYLOAD_MINIFIED = JSON.stringify({
+      event_id: "evt_99124",
+      event_type: "order.confirmed",
+      occurred_at: "2027-01-01T19:30:00Z",
+      data: {
+        order_id: "ord_88421",
+        channel: "marketplace",
+        amount_cents: 14990,
+        currency: "BRL"
+      }
+    });
+
+    const DEFAULT_PAYLOAD_PRETTY = JSON.stringify(JSON.parse(DEFAULT_PAYLOAD_MINIFIED), null, 2);
+
+    const state = {
+      replayCache: new Set(["deliv_771", "deliv_772"]),
+      auditRows: [
+        { status: 200, code: "VERIFIED", deliveryId: "deliv_772", event: "order.dispatched", meta: "prev · +4s", reason: "Aceito via rotação de chave" },
+        { status: 409, code: "REPLAY_DETECTED", deliveryId: "deliv_771", event: "order.confirmed", meta: "active · +18s", reason: "Bloqueado pelo ReplayCache" },
+        { status: 401, code: "INVALID_SIGNATURE", deliveryId: "deliv_770", event: "order.confirmed", meta: "digest diff", reason: "Payload adulterado após assinatura" }
+      ]
+    };
+
+    const els = {
+      secretSelect: document.getElementById("secretSelect"),
+      deliveryInput: document.getElementById("deliveryInput"),
+      timestampInput: document.getElementById("timestampInput"),
+      signatureInput: document.getElementById("signatureInput"),
+      payloadInput: document.getElementById("payloadInput"),
+      ageBadge: document.getElementById("ageBadge"),
+      byteCountMeta: document.getElementById("byteCountMeta"),
+      httpBadge: document.getElementById("httpBadge"),
+      statusTitle: document.getElementById("statusTitle"),
+      statusSub: document.getElementById("statusSub"),
+      metricKey: document.getElementById("metricKey"),
+      metricLatency: document.getElementById("metricLatency"),
+      pipelineList: document.getElementById("pipelineList"),
+      expectedDigest: document.getElementById("expectedDigest"),
+      receivedDigest: document.getElementById("receivedDigest"),
+      digestBadge: document.getElementById("digestBadge"),
+      digestMatchMeta: document.getElementById("digestMatchMeta"),
+      auditBody: document.getElementById("auditBody"),
+      cacheCountMeta: document.getElementById("cacheCountMeta"),
+    };
+
+    async function computeHmacHex(secret, message) {
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey(
+        "raw",
+        enc.encode(secret),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+      return Array.from(new Uint8Array(sig))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    }
+
+    function constantTimeEqual(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      let diff = 0;
+      for (let i = 0; i < a.length; i += 1) {
+        diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+      }
+      return diff === 0;
+    }
+
+    function updateMetaBadges() {
+      const now = Math.floor(Date.now() / 1000);
+      const ts = parseInt(els.timestampInput.value, 10);
+      const bytes = new TextEncoder().encode(els.payloadInput.value).length;
+      els.byteCountMeta.textContent = `${bytes} bytes UTF-8`;
+
+      if (Number.isNaN(ts)) {
+        els.ageBadge.textContent = "inválido";
+        els.ageBadge.className = "mini-tag mini-err";
+        return;
+      }
+      const delta = now - ts;
+      const sign = delta >= 0 ? `+${delta}s` : `${delta}s`;
+      els.ageBadge.textContent = `${sign} / ±300s`;
+      els.ageBadge.className = Math.abs(delta) <= 300 ? "mini-tag mini-ok" : "mini-tag mini-err";
+    }
+
+    function renderAuditTable() {
+      els.cacheCountMeta.textContent = `${state.replayCache.size} chaves no cache`;
+      els.auditBody.innerHTML = state.auditRows.slice(0, 6).map((row) => {
+        const cls = row.status === 200 ? "mini-ok" : row.status === 409 ? "mini-warn" : "mini-err";
+        return `
+          <tr>
+            <td><span class="mini-tag ${cls}">${row.status} ${row.code}</span></td>
+            <td>${row.deliveryId}</td>
+            <td>${row.event}</td>
+            <td>${row.meta}</td>
+            <td class="reason-col" title="${row.reason}">${row.reason}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderPipeline(steps) {
+      els.pipelineList.innerHTML = steps.map((step) => {
+        const dotCls = step.state === "ok" ? "pipe-ok" : step.state === "fail" ? "pipe-fail" : "pipe-skip";
+        const icon = step.state === "ok" ? "✓" : step.state === "fail" ? "✕" : "•";
+        return `
+          <div class="pipe-step">
+            <span class="pipe-dot ${dotCls}">${icon}</span>
+            <span class="pipe-name">${step.name}</span>
+            <span class="pipe-detail">${step.detail}</span>
+            <span class="pipe-tag">${step.tag}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function runVerification({ recordAudit = true } = {}) {
+      const t0 = performance.now();
+      updateMetaBadges();
+
+      const now = Math.floor(Date.now() / 1000);
+      const rawBody = els.payloadInput.value;
+      const ts = parseInt(els.timestampInput.value, 10);
+      const deliveryId = els.deliveryInput.value.trim() || "deliv_unnamed";
+      const rawSig = els.signatureInput.value.trim();
+      const receivedHex = rawSig.startsWith("sha256=") ? rawSig.slice(7).toLowerCase() : rawSig.toLowerCase();
+
+      const signedMessage = `${ts}.${rawBody}`;
+      const expectedActive = await computeHmacHex(SECRETS.active, signedMessage);
+      const expectedPrev = await computeHmacHex(SECRETS.previous, signedMessage);
+
+      let matchedSlot = null;
+      if (constantTimeEqual(expectedActive, receivedHex)) matchedSlot = "active";
+      else if (constantTimeEqual(expectedPrev, receivedHex)) matchedSlot = "previous";
+
+      const displayExpected = matchedSlot === "previous" ? expectedPrev : expectedActive;
+      els.expectedDigest.textContent = displayExpected;
+      els.receivedDigest.textContent = receivedHex || "(vazio)";
+
+      const delta = Number.isNaN(ts) ? null : now - ts;
+      const steps = [];
+      let status = 200;
+      let code = "VERIFIED";
+      let title = "Assinatura HMAC-SHA256 válida e entrega inédita";
+      let sub = `Chave '${matchedSlot || "active"}' confirmada via timing-safe compare_digest`;
+      let reason = "Webhook validado antes do parsing JSON";
+
+      const sigValidFormat = /^[0-9a-f]{64}$/.test(receivedHex);
+      steps.push({
+        name: "1. Header Parse",
+        state: sigValidFormat ? "ok" : "fail",
+        detail: sigValidFormat ? "Digest SHA-256 hex (64 chars) extraído" : "Assinatura ausente ou formato inválido",
+        tag: "sha256="
+      });
+
+      const tsValid = delta !== null && Math.abs(delta) <= 300;
+      steps.push({
+        name: "2. Timestamp Window",
+        state: !sigValidFormat ? "skip" : tsValid ? "ok" : "fail",
+        detail: delta === null
+          ? "Header X-Webhook-Timestamp ausente"
+          : tsValid
+            ? `Dentro da tolerância (${delta >= 0 ? "+" : ""}${delta}s / ±300s)`
+            : `Expirado (${delta}s fora da janela de ±300s)`,
+        tag: "±300s"
+      });
+
+      const hmacOk = sigValidFormat && tsValid && matchedSlot !== null;
+      steps.push({
+        name: "3. compare_digest",
+        state: !sigValidFormat || !tsValid ? "skip" : hmacOk ? "ok" : "fail",
+        detail: hmacOk
+          ? `Bytes brutos confirmados com segredo '${matchedSlot}'`
+          : "Digest divergente: payload adulterado, whitespace alterado ou chave errada",
+        tag: "O(n) const"
+      });
+
+      const isReplay = hmacOk && state.replayCache.has(deliveryId);
+      steps.push({
+        name: "4. Replay Cache",
+        state: !hmacOk ? "skip" : isReplay ? "fail" : "ok",
+        detail: isReplay
+          ? `X-Delivery-Id '${deliveryId}' já foi processado nesta janela`
+          : `Entrega '${deliveryId}' registrada no cache TTL`,
+        tag: "id-cache"
+      });
+
+      let parsedEvent = "order.confirmed";
+      let schemaOk = false;
+      if (hmacOk && !isReplay) {
+        try {
+          const parsed = JSON.parse(rawBody);
+          parsedEvent = parsed.event_type || "unknown";
+          schemaOk = Boolean(parsed.event_id && parsed.event_type && parsed.occurred_at);
+        } catch {
+          schemaOk = false;
+        }
+      }
+      steps.push({
+        name: "5. Event Schema",
+        state: !hmacOk || isReplay ? "skip" : schemaOk ? "ok" : "fail",
+        detail: schemaOk
+          ? `JSON válido (${parsedEvent}) com event_id e occurred_at`
+          : "Aguarda aprovação das etapas criptográficas anteriores",
+        tag: "schema"
+      });
+
+      if (!sigValidFormat) {
+        status = 401;
+        code = "MISSING_SIGNATURE";
+        title = "Assinatura HMAC ausente ou malformada";
+        sub = "Rejeitado antes de ler ou parsear o payload JSON";
+        reason = "Header X-Webhook-Signature inválido";
+      } else if (!tsValid) {
+        status = 401;
+        code = "TIMESTAMP_EXPIRED";
+        title = "Janela de timestamp expirada (proteção contra replay)";
+        sub = `Diferença de ${delta}s excede o limite de ±300s`;
+        reason = `Timestamp fora da janela (${delta}s)`;
+      } else if (!hmacOk) {
+        status = 401;
+        code = "INVALID_SIGNATURE";
+        title = "Assinatura HMAC-SHA256 divergente";
+        sub = "Os bytes recebidos não batem com o digest assinado pelo emissor";
+        reason = "Digest não confere (payload adulterado ou segredo errado)";
+      } else if (isReplay) {
+        status = 409;
+        code = "REPLAY_DETECTED";
+        title = "Replay attack bloqueado pelo cache de entregas";
+        sub = `Assinatura válida, mas '${deliveryId}' já foi aceito anteriormente`;
+        reason = "Reentrega bloqueada pelo ReplayCache";
+      } else {
+        state.replayCache.add(deliveryId);
+        reason = matchedSlot === "previous"
+          ? "Validado com chave anterior durante rotação"
+          : "Assinatura e janela de replay válidas";
+      }
+
+      const elapsed = (performance.now() - t0).toFixed(1);
+      els.httpBadge.textContent = `${status} ${code}`;
+      els.httpBadge.className = `http-badge ${status === 200 ? "status-200" : status === 409 ? "status-409" : "status-401"}`;
+      els.statusTitle.textContent = title;
+      els.statusSub.textContent = sub;
+      els.metricKey.textContent = `slot: ${matchedSlot || "none"}`;
+      els.metricLatency.textContent = `${elapsed} ms`;
+
+      const digestsMatch = constantTimeEqual(displayExpected, receivedHex);
+      els.receivedDigest.className = `digest-hex ${digestsMatch ? "" : "mismatch"}`;
+      els.digestBadge.textContent = digestsMatch ? "MATCH" : "MISMATCH";
+      els.digestBadge.className = `mini-tag ${digestsMatch ? "mini-ok" : "mini-err"}`;
+      els.digestMatchMeta.textContent = digestsMatch
+        ? "64/64 hex chars idênticos"
+        : "divergência detectada no digest SHA-256";
+
+      renderPipeline(steps);
+
+      if (recordAudit) {
+        state.auditRows.unshift({
+          status,
+          code,
+          deliveryId,
+          event: parsedEvent,
+          meta: `${matchedSlot || "none"} · ${delta >= 0 ? "+" : ""}${delta}s`,
+          reason
+        });
+      }
+      renderAuditTable();
+    }
+
+    async function applyPreset(name) {
+      document.querySelectorAll(".preset-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.preset === name);
+      });
+
+      const now = Math.floor(Date.now() / 1000);
+      els.payloadInput.value = DEFAULT_PAYLOAD_PRETTY;
+
+      if (name === "valid") {
+        els.secretSelect.value = "active";
+        els.deliveryInput.value = `deliv_${Math.random().toString(16).slice(2, 10)}`;
+        els.timestampInput.value = String(now - 12);
+        const sig = await computeHmacHex(SECRETS.active, `${els.timestampInput.value}.${els.payloadInput.value}`);
+        els.signatureInput.value = `sha256=${sig}`;
+      } else if (name === "tampered") {
+        els.secretSelect.value = "active";
+        els.deliveryInput.value = `deliv_tamp_${Math.random().toString(16).slice(2, 6)}`;
+        els.timestampInput.value = String(now - 8);
+        const sig = await computeHmacHex(SECRETS.active, `${els.timestampInput.value}.${els.payloadInput.value}`);
+        els.signatureInput.value = `sha256=${sig}`;
+        els.payloadInput.value = els.payloadInput.value.replace("14990", "100");
+      } else if (name === "expired") {
+        els.secretSelect.value = "active";
+        els.deliveryInput.value = `deliv_old_${Math.random().toString(16).slice(2, 6)}`;
+        els.timestampInput.value = String(now - 640);
+        const sig = await computeHmacHex(SECRETS.active, `${els.timestampInput.value}.${els.payloadInput.value}`);
+        els.signatureInput.value = `sha256=${sig}`;
+      } else if (name === "replay") {
+        els.secretSelect.value = "active";
+        els.deliveryInput.value = "deliv_771";
+        els.timestampInput.value = String(now - 18);
+        const sig = await computeHmacHex(SECRETS.active, `${els.timestampInput.value}.${els.payloadInput.value}`);
+        els.signatureInput.value = `sha256=${sig}`;
+      } else if (name === "rotation") {
+        els.secretSelect.value = "previous";
+        els.deliveryInput.value = `deliv_rot_${Math.random().toString(16).slice(2, 6)}`;
+        els.timestampInput.value = String(now - 4);
+        const sig = await computeHmacHex(SECRETS.previous, `${els.timestampInput.value}.${els.payloadInput.value}`);
+        els.signatureInput.value = `sha256=${sig}`;
+      } else if (name === "reserialized") {
+        els.secretSelect.value = "active";
+        els.deliveryInput.value = `deliv_ws_${Math.random().toString(16).slice(2, 6)}`;
+        els.timestampInput.value = String(now - 6);
+        const sig = await computeHmacHex(SECRETS.active, `${els.timestampInput.value}.${DEFAULT_PAYLOAD_MINIFIED}`);
+        els.signatureInput.value = `sha256=${sig}`;
+        els.payloadInput.value = DEFAULT_PAYLOAD_PRETTY;
+      }
+
+      await runVerification({ recordAudit: false });
+    }
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    });
+
+    document.getElementById("verifyBtn").addEventListener("click", () => runVerification({ recordAudit: true }));
+
+    document.getElementById("resignBtn").addEventListener("click", async () => {
+      const now = Math.floor(Date.now() / 1000);
+      els.timestampInput.value = String(now);
+      const secret = SECRETS[els.secretSelect.value] || SECRETS.active;
+      const sig = await computeHmacHex(secret, `${now}.${els.payloadInput.value}`);
+      els.signatureInput.value = `sha256=${sig}`;
+      await runVerification({ recordAudit: false });
+    });
+
+    document.getElementById("tamperBtn").addEventListener("click", async () => {
+      if (els.payloadInput.value.includes("14990")) {
+        els.payloadInput.value = els.payloadInput.value.replace("14990", "100");
+      } else {
+        els.payloadInput.value = els.payloadInput.value.replace("100", "14990");
+      }
+      await runVerification({ recordAudit: true });
+    });
+
+    applyPreset("valid");
+  </script>
+</body>
+</html>
